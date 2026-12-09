@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.production
+qa-*.png
+*.log
+.DS_Store

@@ -1,0 +1,133 @@
+import React, { useState } from 'react';
+import { RouterProvider, useRouter } from './context/RouterContext';
+import { SermaDataProvider } from './context/SermaDataContext';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import HomePage from './pages/HomePage';
+import AboutPage from './pages/AboutPage';
+import ServicesPage from './pages/ServicesPage';
+import PortfolioPage from './pages/PortfolioPage';
+import TeamPage from './pages/TeamPage';
+import EstimatorPage from './pages/EstimatorPage';
+import ContactPage from './pages/ContactPage';
+import AdminPage from './pages/AdminPage';
+import AIAssistantModal from './components/AIAssistantModal';
+import DottedGlobeIcon from './components/DottedGlobeIcon';
+
+function MainContent() {
+  const { currentPath, navigate } = useRouter();
+  const [isAIOpen, setIsAIOpen] = useState(false);
+  const [isGlobeLaunching, setIsGlobeLaunching] = useState(false);
+  const [isGlobeHovered, setIsGlobeHovered] = useState(false);
+
+  const handleTriggerAI = () => {
+    if (isAIOpen) return;
+    setIsGlobeLaunching(true);
+    setTimeout(() => {
+      setIsAIOpen(true);
+      setIsGlobeLaunching(false);
+    }, 420);
+  };
+
+  const renderCurrentPage = () => {
+    switch (currentPath) {
+      case '/':
+        return <HomePage onOpenAI={handleTriggerAI} onOpenEstimator={() => navigate('/devis')} />;
+      case '/a-propos':
+        return <AboutPage />;
+      case '/services':
+        return <ServicesPage />;
+      case '/realisations':
+        return <PortfolioPage />;
+      case '/equipe':
+        return <TeamPage />;
+      case '/devis':
+        return <EstimatorPage />;
+      case '/contact':
+        return <ContactPage />;
+      case '/admin':
+        return <AdminPage />;
+      default:
+        return <HomePage onOpenAI={handleTriggerAI} onOpenEstimator={() => navigate('/devis')} />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-white font-sans text-slate-800 flex flex-col justify-between selection:bg-red-600 selection:text-white">
+      <Navbar />
+
+      <main className="flex-1">
+        <div key={currentPath} className="animate-page-enter">
+          {renderCurrentPage()}
+        </div>
+      </main>
+
+      <Footer />
+
+      <AIAssistantModal
+        isOpen={isAIOpen}
+        onClose={() => setIsAIOpen(false)}
+      />
+
+      {!isAIOpen && currentPath !== '/admin' && (
+        <div className="print:hidden fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-40 group">
+          <div
+            className={`absolute bottom-full right-2 mb-2 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-semibold tracking-wide border border-red-500/40 shadow-xl whitespace-nowrap transition-all duration-300 pointer-events-none ${
+              isGlobeHovered && !isGlobeLaunching
+                ? 'opacity-100 translate-y-0'
+                : 'opacity-0 translate-y-2'
+            }`}
+          >
+            <span className="inline-block w-2 h-2 rounded-full bg-red-500 mr-1.5 animate-pulse" />
+            Assistant technique SERMA BTP
+          </div>
+
+          <button
+            type="button"
+            onClick={handleTriggerAI}
+            onMouseEnter={() => setIsGlobeHovered(true)}
+            onMouseLeave={() => setIsGlobeHovered(false)}
+            aria-label="Ouvrir l'assistant technique SERMA BTP"
+            title="Assistant technique SERMA BTP"
+            className={`relative w-18 h-18 sm:w-20 sm:h-20 rounded-full bg-transparent border-0 p-0 flex items-center justify-center cursor-pointer transition-all duration-300 focus:outline-none select-none ${
+              isGlobeLaunching ? 'scale-125' : 'hover:scale-105 active:scale-95'
+            }`}
+            style={{
+              filter: 'drop-shadow(0 8px 20px rgba(185, 28, 28, 0.28))',
+            }}
+          >
+            <span className="absolute inset-2 rounded-full border border-red-500/25 animate-globe-aura pointer-events-none" />
+
+            {isGlobeLaunching && (
+              <>
+                <span className="absolute inset-0 rounded-full border-2 border-red-600 animate-globe-launch-ring1 pointer-events-none" />
+                <span className="absolute inset-0 rounded-full border border-red-400/80 animate-globe-launch-ring2 pointer-events-none" />
+              </>
+            )}
+
+            <div className={isGlobeLaunching ? 'animate-globe-launch-warp' : ''}>
+              <DottedGlobeIcon
+                size={76}
+                isAnimating={isGlobeHovered}
+                isTriggering={isGlobeLaunching}
+                color="#dc2626"
+                secondaryColor="#0f172a"
+                highlightColor="#ef4444"
+              />
+            </div>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <SermaDataProvider>
+      <RouterProvider>
+        <MainContent />
+      </RouterProvider>
+    </SermaDataProvider>
+  );
+}
