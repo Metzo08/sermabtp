@@ -557,7 +557,7 @@ export default function AdminPage() {
       notify(`Pièce ${editingInvoiceId} modifiée avec succès.`);
       setEditingInvoiceId(null);
     } else {
-      const prefix = invoiceForm.docType === 'Devis' ? 'D' : 'F';
+      const prefix = invoiceForm.docType === 'Devis' ? 'D' : invoiceForm.docType === 'Reçu de paiement' ? 'R' : 'F';
       const count = invoices.filter((i) => i.docType === invoiceForm.docType).length + 1;
       const id = `${prefix}${String(count).padStart(5, '0')}`;
       setInvoices((prev) => [{ ...invoiceForm, id, clientName: client?.name || 'Client' }, ...prev]);
@@ -602,7 +602,7 @@ export default function AdminPage() {
       clientName: offerForm.clientName,
       projectTitle: offerForm.projectTitle.trim(),
       amountHT: Number(offerForm.amountHT) || 0,
-      tvaRate: Number(offerForm.tvaRate) || 0.18,
+      tvaRate: offerForm.tvaRate !== '' && offerForm.tvaRate !== undefined ? Number(offerForm.tvaRate) : 0.18,
       deliveryDelay: offerForm.deliveryDelay,
       validityDays: Number(offerForm.validityDays) || 30,
       status: offerForm.status,
@@ -1464,11 +1464,19 @@ export default function AdminPage() {
                     <label className="text-[11px] font-bold text-slate-500 block mb-1">Type</label>
                     <select
                       value={invoiceForm.docType}
-                      onChange={(e) => setInvoiceForm({ ...invoiceForm, docType: e.target.value })}
+                      onChange={(e) => {
+                        const nextType = e.target.value;
+                        setInvoiceForm({
+                          ...invoiceForm,
+                          docType: nextType,
+                          tvaRate: nextType === 'Reçu de paiement' ? 0 : invoiceForm.tvaRate,
+                        });
+                      }}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
                     >
                       <option value="Facture">Facture / décompte</option>
-                      <option value="Devis">DEVIS</option>
+                      <option value="Devis">Devis</option>
+                      <option value="Reçu de paiement">Reçu de paiement (Hors Taxe)</option>
                     </select>
                   </div>
                   <div>
@@ -1516,8 +1524,8 @@ export default function AdminPage() {
                       onChange={(e) => setInvoiceForm({ ...invoiceForm, tvaRate: Number(e.target.value) })}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
                     >
-                      <option value={0.18}>18% (TVA Sénégal)</option>
-                      <option value={0}>0% (Exonéré)</option>
+                      <option value={0.18}>Avec TVA 18% (TTC)</option>
+                      <option value={0}>Sans TVA 0% (Hors Taxe)</option>
                     </select>
                   </div>
                   <div>
@@ -2626,7 +2634,7 @@ export default function AdminPage() {
               <div className="h-1.5 rounded-full bg-gradient-to-r from-red-700 via-red-600 to-slate-950" />
               <div className="flex items-start justify-between border-b-2 border-red-600 pb-4 gap-4">
                 <div className="flex items-center gap-3">
-                  <img src="/img/LOGO.png" alt="SERMA BTP" className="h-12 w-auto" />
+                  <img src="/img/LOGO.png" alt="SERMA BTP" className="h-20 w-auto object-contain" />
                   <div>
                     <h3 className="text-xl font-black text-slate-950">{settings.companyName} <span className="text-red-600">{settings.legalForm}</span></h3>
                     <p className="text-[11px] text-slate-900 font-bold">{settings.address}</p>
@@ -2677,16 +2685,29 @@ export default function AdminPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
                 <div className="sm:col-span-7 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 leading-relaxed">
-                  <span className="text-[10px] font-bold text-slate-400 block mb-1">Arrêté en toutes lettres (SYSCOHADA)</span>
-                  Arrêté le présent document à la somme de :<br />
-                  <strong className="text-slate-950 capitalize">{numberToFrenchWords(t.netToPay)} francs CFA</strong>.
+                  <span className="text-[10px] font-bold text-slate-400 block mb-1">
+                    {previewInvoice.docType === 'Reçu de paiement' ? 'Quittance de règlement' : 'Arrêté en toutes lettres (SYSCOHADA)'}
+                  </span>
+                  {previewInvoice.docType === 'Reçu de paiement' ? 'Reçu la somme totale de :' : 'Arrêté le présent document à la somme de :'}<br />
+                  <strong className="text-slate-950 capitalize">
+                    {numberToFrenchWords(t.netToPay)} francs CFA {Number(previewInvoice.tvaRate || 0) > 0 ? 'TTC' : 'HT'}
+                  </strong>.
                 </div>
                 <div className="sm:col-span-5 rounded-xl border border-slate-200 overflow-hidden text-xs">
                   <div className="flex justify-between px-3 py-2 border-b border-slate-100"><span>Total HT</span><strong>{formatFCFA(t.totalHT)}</strong></div>
-                  <div className="flex justify-between px-3 py-2 border-b border-slate-100"><span>TVA ({Math.round((previewInvoice.tvaRate || 0) * 100)}%)</span><strong>{formatFCFA(t.tvaAmount)}</strong></div>
+                  {Number(previewInvoice.tvaRate || 0) > 0 ? (
+                    <div className="flex justify-between px-3 py-2 border-b border-slate-100"><span>TVA ({Math.round((previewInvoice.tvaRate || 0) * 100)}%)</span><strong>{formatFCFA(t.tvaAmount)}</strong></div>
+                  ) : (
+                    <div className="flex justify-between px-3 py-2 border-b border-slate-100 text-slate-500"><span>TVA (Hors Taxe)</span><strong>Non applicable</strong></div>
+                  )}
                   {t.brsAmount > 0 && <div className="flex justify-between px-3 py-2 border-b border-slate-100 text-amber-700"><span>BRS</span><strong>- {formatFCFA(t.brsAmount)}</strong></div>}
                   <div className="flex justify-between px-3 py-2.5 bg-red-600 text-white font-black text-sm">
-                    <span>Net à payer</span><span>{formatFCFA(t.netToPay)}</span>
+                    <span>
+                      {previewInvoice.docType === 'Reçu de paiement'
+                        ? `Montant reçu (${Number(previewInvoice.tvaRate || 0) > 0 ? 'TTC' : 'HT'})`
+                        : `Net à payer (${Number(previewInvoice.tvaRate || 0) > 0 ? 'TTC' : 'HT'})`}
+                    </span>
+                    <span>{formatFCFA(t.netToPay)}</span>
                   </div>
                 </div>
               </div>

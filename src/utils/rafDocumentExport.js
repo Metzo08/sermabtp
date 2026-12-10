@@ -6,6 +6,8 @@
  * - Export Excel stylisé (.xls) lisible nativement dans Microsoft Excel avec mise en forme.
  */
 
+import QRCode from 'qrcode';
+
 const fmt = (val) =>
   `${new Intl.NumberFormat('fr-FR').format(Math.round(Number(val) || 0))} FCFA`;
 
@@ -81,57 +83,96 @@ function triggerIframePrint(html) {
   doc.write(html);
   doc.close();
 
-  setTimeout(() => {
-    iframe.contentWindow?.focus();
-    iframe.contentWindow?.print();
-    setTimeout(() => iframe.remove(), 1200);
-  }, 350);
+  const waitForImages = () => {
+    const imgs = Array.from(doc.images || []);
+    return Promise.all(
+      imgs.map(
+        (img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise((resolve) => {
+                img.onload = resolve;
+                img.onerror = resolve;
+                setTimeout(resolve, 2500);
+              })
+      )
+    );
+  };
+
+  waitForImages().then(() => {
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => iframe.remove(), 1500);
+    }, 200);
+  });
 }
 
-/** Génère un QR Code d'authenticité scannable (référence, client, montant TTC, RCCM SERMA BTP) */
+/** Génère un SVG vectoriel QR Code 100 % local (toujours visible en PDF et hors ligne) */
+function renderInlineQrSvg(payload, size = 76) {
+  try {
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const data = qr.modules.data;
+    const margin = 2;
+    const viewBox = count + margin * 2;
+    let paths = '';
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (data[r * count + c]) {
+          paths += `M${c + margin},${r + margin}h1v1h-1z`;
+        }
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${viewBox} ${viewBox}" shape-rendering="crispEdges" style="display:block;border-radius:4px;background:#ffffff;border:1px solid #e2e8f0;"><rect width="${viewBox}" height="${viewBox}" fill="#ffffff"/><path d="${paths}" fill="#0f172a"/></svg>`;
+  } catch {
+    return '';
+  }
+}
+
+/** Génère un QR Code d'authenticité scannable en SVG inline (garanti visible en PDF) */
 export function buildInvoiceQrHtml(inv, settings, totals) {
+  const hasTva = Number(inv?.tvaRate || 0) > 0;
+  const taxLabel = hasTva ? 'TTC' : 'HT';
   const payload = [
     `${settings.companyName || 'SERMA BTP'} ${settings.legalForm || 'SARL'}`,
     `${inv.docType || 'Facture'} N° ${inv.id}`,
     `Client: ${inv.clientName}`,
     `Date: ${inv.date}`,
-    `Net TTC: ${fmt(totals?.netToPay ?? 0)}`,
+    `Net ${taxLabel}: ${fmt(totals?.netToPay ?? 0)}`,
     `RCCM: ${settings.rccm || ''} | NINEA: ${settings.ninea || ''}`,
   ].join(' | ');
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=140x140&margin=4&data=${encodeURIComponent(payload)}`;
-  return `<div style="display:flex;align-items:center;gap:8px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px 10px;">
-    <img src="${qrUrl}" alt="QR Authenticité ${esc(inv.id)}" style="width:68px;height:68px;display:block;border-radius:4px;" />
-    <div style="font-size:8.5px;color:#475569;line-height:1.4;max-width:130px;">
+  const qrSvg = renderInlineQrSvg(payload, 76);
+  return `<div style="display:flex;align-items:center;gap:10px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:7px 10px;">
+    ${qrSvg}
+    <div style="font-size:8.5px;color:#475569;line-height:1.4;max-width:140px;">
       <div style="font-weight:800;color:#0f172a;font-size:9px;">QR d'authenticité</div>
-      <div>Scannez pour vérifier la référence <strong>${esc(inv.id)}</strong> et le montant certifié SERMA BTP.</div>
+      <div>Scannez pour vérifier la référence <strong>${esc(inv.id)}</strong> et le montant ${taxLabel} certifié SERMA BTP.</div>
     </div>
   </div>`;
 }
 
-/** Génère le cachet électronique officiel SERMA BTP (image personnalisée ou sceau SVG vectoriel certifié) */
+/** Génère le cachet + signature officiel SERMA BTP (image réelle par défaut) */
 export function buildSermaElectronicStampSvg(settings, docRef = '') {
-  if (settings?.stampImageUrl) {
-    return `<img src="${esc(settings.stampImageUrl)}" alt="Cachet électronique SERMA BTP" style="max-height:92px;max-width:170px;object-fit:contain;display:block;margin-left:auto;" />`;
-  }
-  const today = new Date().toLocaleDateString('fr-FR');
-  return `<div style="display:inline-block;transform:rotate(-5deg);margin-top:4px;">
-    <svg xmlns="http://www.w3.org/2000/svg" width="168" height="92" viewBox="0 0 168 92">
-      <rect x="3" y="3" width="162" height="86" rx="10" fill="rgba(29,78,216,0.04)" stroke="#1d4ed8" stroke-width="2.4" />
-      <rect x="7" y="7" width="154" height="78" rx="7" fill="none" stroke="#1d4ed8" stroke-width="1" stroke-dasharray="3,2" />
-      <text x="84" y="23" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="900" fill="#1d4ed8" letter-spacing="1.2">${esc(settings.companyName || 'SERMA BTP')} ${esc(settings.legalForm || 'SARL')}</text>
-      <text x="84" y="35" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="7.2" font-weight="700" fill="#1e3a8a" letter-spacing="0.4">BUREAU D'ÉTUDES TECHNIQUES · DAKAR</text>
-      <line x1="18" y1="41" x2="150" y2="41" stroke="#dc2626" stroke-width="1.2" />
-      <text x="84" y="54" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="8.2" font-weight="900" fill="#dc2626" letter-spacing="0.9">CACHET ÉLECTRONIQUE CERTIFIÉ</text>
-      <text x="84" y="66" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="7" font-weight="700" fill="#1d4ed8">Direction / RAF · ${esc(settings.rafManager || 'SERMA BTP')}</text>
-      <text x="84" y="78" text-anchor="middle" font-family="monospace" font-size="6.8" font-weight="700" fill="#334155">${esc(docRef ? `${docRef} · ` : '')}${today}</text>
-    </svg>
-  </div>`;
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const stampSrc = settings?.stampImageUrl || `${origin}/img/serma-cachet-signature.png`;
+  return `<img src="${esc(stampSrc)}" alt="Cachet et signature SERMA BTP ${esc(docRef)}" style="max-height:118px;max-width:190px;object-fit:contain;display:block;margin-left:auto;" />`;
 }
 
-/** Impression propre sur 1 seule page A4 : FACTURE / DEVIS / DÉCOMPTE */
+/** Impression propre sur 1 seule page A4 : FACTURE / DEVIS / REÇU DE PAIEMENT */
 export function printInvoiceDocument(inv, settings, totals) {
   const origin = window.location.origin;
-  const docLabel = inv.docType === 'Devis' ? 'Devis estimatif' : 'Facture';
+  const isReceipt = inv.docType === 'Reçu de paiement';
+  const hasTva = Number(inv.tvaRate || 0) > 0;
+  const taxTag = hasTva ? 'TTC' : 'HT';
+  const docLabel =
+    inv.docType === 'Devis'
+      ? 'Devis estimatif'
+      : isReceipt
+        ? 'Reçu de paiement'
+        : inv.docType === 'Avoir'
+          ? 'Facture d’avoir'
+          : 'Facture';
   const amountWords = numberToFrenchWords(totals.netToPay);
   const stampHtml = buildSermaElectronicStampSvg(settings, inv.id);
   const rowsHtml = (inv.lines || [])
@@ -167,7 +208,7 @@ export function printInvoiceDocument(inv, settings, totals) {
       <!-- En-tête officiel SERMA BTP (Adresse en haut, sans NINEA) -->
       <div style="display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:12px;border-bottom:2px solid #dc2626;">
         <div style="display:flex;align-items:center;gap:12px;">
-          <img src="${origin}/img/LOGO.png" alt="SERMA BTP" style="height:50px;width:auto;object-fit:contain;" />
+          <img src="${origin}/img/LOGO.png" alt="SERMA BTP" style="height:82px;width:auto;object-fit:contain;" />
           <div>
             <div style="font-size:20px;font-weight:900;letter-spacing:-0.02em;color:#0f172a;">${esc(settings.companyName)} <span style="color:#dc2626;">${esc(settings.legalForm)}</span></div>
             <div style="font-size:10px;color:#475569;margin-top:2px;">Bureau d’Études Techniques · Génie Civil (BA), Charpente métallique (CM), BIM 3D &amp; MOE</div>
@@ -217,17 +258,23 @@ export function printInvoiceDocument(inv, settings, totals) {
       <!-- Totaux & Arrêté en toutes lettres -->
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:16px;">
         <div style="flex:1;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-size:10.5px;line-height:1.5;color:#334155;">
-          <div style="font-size:9px;font-weight:800;color:#64748b;margin-bottom:4px;">Arrêté de la présente pièce</div>
-          Arrêté le présent document à la somme de :<br/>
-          <strong style="color:#0f172a;text-transform:capitalize;">${esc(amountWords)} francs CFA (${fmt(totals.netToPay)})</strong>.
+          <div style="font-size:9px;font-weight:800;color:#64748b;margin-bottom:4px;">${isReceipt ? 'Quittance de règlement' : 'Arrêté de la présente pièce'}</div>
+          ${isReceipt ? 'Reçu la somme totale de :' : 'Arrêté le présent document à la somme de :'}<br/>
+          <strong style="color:#0f172a;text-transform:capitalize;">${esc(amountWords)} francs CFA ${taxTag} (${fmt(totals.netToPay)})</strong>.
         </div>
-        <div style="width:240px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;font-size:11px;">
+        <div style="width:248px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;font-size:11px;">
           <div style="display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid #e2e8f0;">
             <span style="color:#475569;">Total HT</span><strong>${fmt(totals.totalHT)}</strong>
           </div>
-          <div style="display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid #e2e8f0;">
-            <span style="color:#475569;">TVA (${Math.round((inv.tvaRate || 0) * 100)}%)</span><strong>${fmt(totals.tvaAmount)}</strong>
-          </div>
+          ${
+            hasTva
+              ? `<div style="display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid #e2e8f0;">
+                  <span style="color:#475569;">TVA (${Math.round((inv.tvaRate || 0) * 100)}%)</span><strong>${fmt(totals.tvaAmount)}</strong>
+                </div>`
+              : `<div style="display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;">
+                  <span>TVA (Hors Taxe)</span><strong>Non applicable</strong>
+                </div>`
+          }
           ${
             totals.brsAmount > 0
               ? `<div style="display:flex;justify-content:space-between;padding:7px 12px;border-bottom:1px solid #e2e8f0;color:#b45309;">
@@ -236,7 +283,7 @@ export function printInvoiceDocument(inv, settings, totals) {
               : ''
           }
           <div style="display:flex;justify-content:space-between;padding:10px 12px;background:#dc2626;color:#ffffff;font-size:13px;font-weight:900;">
-            <span>Net à payer</span><span>${fmt(totals.netToPay)}</span>
+            <span>${isReceipt ? `Montant reçu (${taxTag})` : `Net à payer (${taxTag})`}</span><span>${fmt(totals.netToPay)}</span>
           </div>
         </div>
       </div>
@@ -275,9 +322,13 @@ export function printInvoiceDocument(inv, settings, totals) {
 /** Impression propre sur 1 seule page A4 : OFFRE TECHNIQUE & FINANCIÈRE */
 export function printOfferDocument(off, settings) {
   const origin = window.location.origin;
-  const tva = Math.round((Number(off.amountHT) || 0) * (Number(off.tvaRate) || 0.18));
+  const tvaRate = off.tvaRate !== undefined && off.tvaRate !== null && off.tvaRate !== '' ? Number(off.tvaRate) : 0.18;
+  const hasTva = tvaRate > 0;
+  const taxTag = hasTva ? 'TTC' : 'HT';
+  const tva = Math.round((Number(off.amountHT) || 0) * tvaRate);
   const ttc = (Number(off.amountHT) || 0) + tva;
   const amountWords = numberToFrenchWords(ttc);
+  const stampHtml = buildSermaElectronicStampSvg(settings, off.number);
 
   const html = `<!DOCTYPE html>
 <html lang="fr">
@@ -297,7 +348,7 @@ export function printOfferDocument(off, settings) {
       <div style="height:5px;background:linear-gradient(90deg,#b91c1c,#dc2626,#0f172a);margin-bottom:14px;border-radius:3px;"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #dc2626;padding-bottom:12px;">
         <div style="display:flex;align-items:center;gap:12px;">
-          <img src="${origin}/img/LOGO.png" alt="SERMA BTP" style="height:48px;width:auto;" />
+          <img src="${origin}/img/LOGO.png" alt="SERMA BTP" style="height:76px;width:auto;object-fit:contain;" />
           <div>
             <div style="font-size:20px;font-weight:900;">${esc(settings.companyName)} <span style="color:#dc2626;">${esc(settings.legalForm)}</span></div>
             <div style="font-size:10px;color:#0f172a;font-weight:700;margin-top:2px;">${esc(settings.address)}</div>
@@ -340,14 +391,24 @@ export function printOfferDocument(off, settings) {
           </div>
           <div style="min-width:220px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-size:11px;">
             <div style="display:flex;justify-content:space-between;"><span>Forfait HT :</span><strong>${fmt(off.amountHT)}</strong></div>
-            <div style="display:flex;justify-content:space-between;margin-top:4px;"><span>TVA (${Math.round((off.tvaRate || 0.18) * 100)}%) :</span><strong>${fmt(tva)}</strong></div>
+            ${
+              hasTva
+                ? `<div style="display:flex;justify-content:space-between;margin-top:4px;"><span>TVA (${Math.round(tvaRate * 100)}%) :</span><strong>${fmt(tva)}</strong></div>`
+                : `<div style="display:flex;justify-content:space-between;margin-top:4px;color:#64748b;"><span>TVA (Hors Taxe) :</span><strong>Non applicable</strong></div>`
+            }
             <div style="display:flex;justify-content:space-between;margin-top:6px;padding-top:6px;border-top:1.5px solid #dc2626;color:#dc2626;font-size:13px;font-weight:900;">
-              <span>Total TTC :</span><span>${fmt(ttc)}</span>
+              <span>Total ${taxTag} :</span><span>${fmt(ttc)}</span>
             </div>
           </div>
         </div>
         <div style="margin-top:8px;font-size:10.5px;color:#0f172a;">
-          Arrêtée la présente offre à la somme de : <strong style="text-transform:capitalize;">${esc(amountWords)} francs CFA</strong>.
+          Arrêtée la présente offre à la somme de : <strong style="text-transform:capitalize;">${esc(amountWords)} francs CFA ${taxTag}</strong>.
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+          <div style="text-align:right;font-size:10px;color:#475569;">
+            <div style="font-weight:800;color:#0f172a;">Pour ${esc(settings.companyName)} ${esc(settings.legalForm)}</div>
+            ${stampHtml}
+          </div>
         </div>
       </div>
 
