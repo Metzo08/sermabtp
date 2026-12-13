@@ -1,4 +1,5 @@
 import { dbQuery, checkDbHealth } from './db/pool.js';
+import { handleSermaAdminAuthApi } from './auth2fa.js';
 import {
   companyInfo,
   historyMilestones,
@@ -80,6 +81,14 @@ export function sermaApiMiddleware(req, res, next) {
   const urlObj = new URL(rawUrl, 'http://127.0.0.1');
   const pathname = urlObj.pathname.replace(/\/+$/, '');
   const method = (req.method || 'GET').toUpperCase();
+
+  // 0. Authentification Admin RAF / DG avec 2FA TOTP (RFC 6238)
+  if (pathname.startsWith('/api/admin/auth/')) {
+    handleSermaAdminAuthApi(req, res, pathname, method, sendJson, readJsonBody).catch((err) => {
+      if (!res.writableEnded) sendJson(res, 500, { ok: false, error: err.message });
+    });
+    return;
+  }
 
   // 1. Santé plateforme & PostgreSQL 17
   if (pathname === '/api/health' && method === 'GET') {

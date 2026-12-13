@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import QRCode from 'qrcode';
 import {
   LayoutDashboard,
   Wallet,
@@ -128,8 +129,29 @@ export default function AdminPage() {
     }
   });
   const [loginProfile, setLoginProfile] = useState('raf');
-  const [loginCode, setLoginCode] = useState('SERMA2026');
+  const [loginCode, setLoginCode] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [pending2faToken, setPending2faToken] = useState('');
+  const [setup2faRequired, setSetup2faRequired] = useState(false);
+  const [manual2faSecret, setManual2faSecret] = useState('');
+  const [qr2faDataUrl, setQr2faDataUrl] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCodes, setRecoveryCodes] = useState(null);
+
+  useEffect(() => {
+    fetch('/api/admin/auth/me')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.authenticated && d.user) {
+          setAuthUser(d.user);
+        } else {
+          setAuthUser(null);
+          sessionStorage.removeItem('serma_raf_session');
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Navigation & Notifications & Confirmation Suppression
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -418,32 +440,64 @@ export default function AdminPage() {
     setDeleteConfirm(null);
   };
 
-  // Connexion
-  const handleLogin = (e) => {
+  // Connexion sécurisée (Hash scrypt serveur + 2FA TOTP Authenticator)
+  const handleLogin = async (e) => {
     e.preventDefault();
-    if (loginCode.trim().toUpperCase() !== 'SERMA2026') {
-      setLoginError('Code d’accès incorrect. Utilisez le code SERMA2026.');
-      return;
-    }
-    const profile =
-      loginProfile === 'raf'
-        ? {
-            name: 'Fatoumata BALDÉ',
-            role: 'Responsable administrative & financière (RAF)',
-            photo: '/img/team/2.jpeg',
-          }
-        : {
-            name: 'Mr. Magatte NIANG',
-            role: 'Directeur général (DG)',
-            photo: '/img/team/magatte-niang.jpg',
-          };
-    setAuthUser(profile);
-    sessionStorage.setItem('serma_raf_session', JSON.stringify(profile));
     setLoginError('');
+    setLoginLoading(true);
+    try {
+      if (!pending2faToken) {
+        const res = await fetch('/api/admin/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profile: loginProfile, password: loginCode }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setLoginError(data.error || 'Mot de passe incorrect.');
+          return;
+        }
+        setPending2faToken(data.pendingToken);
+        setSetup2faRequired(Boolean(data.setupRequired));
+        if (data.setupRequired && data.otpauthUrl) {
+          setManual2faSecret(data.manualSecret || '');
+          const qr = await QRCode.toDataURL(data.otpauthUrl, { width: 200, margin: 1 });
+          setQr2faDataUrl(qr);
+        }
+      } else {
+        const res = await fetch('/api/admin/auth/verify-2fa', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pendingToken: pending2faToken, code: totpCode.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setLoginError(data.error || 'Code 2FA invalide.');
+          return;
+        }
+        if (Array.isArray(data.recoveryCodes) && data.recoveryCodes.length > 0) {
+          setRecoveryCodes({ codes: data.recoveryCodes, user: data.user });
+        } else {
+          setAuthUser(data.user);
+          sessionStorage.setItem('serma_raf_session', JSON.stringify(data.user));
+        }
+        setPending2faToken('');
+        setTotpCode('');
+        setLoginCode('');
+      }
+    } catch {
+      setLoginError('Impossible de joindre le serveur d’authentification.');
+    } finally {
+      setLoginLoading(false);
+    }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    await fetch('/api/admin/auth/logout', { method: 'POST' }).catch(() => {});
     setAuthUser(null);
+    setPending2faToken('');
+    setTotpCode('');
+    setLoginCode('');
     sessionStorage.removeItem('serma_raf_session');
   };
 
@@ -934,67 +988,142 @@ export default function AdminPage() {
             </p>
           </div>
 
-          <form onSubmit={handleLogin} className="p-7 space-y-5">
-            <div className="space-y-2">
-              <label className="text-xs font-bold tracking-wider text-slate-500 block">
-                Profil d’accès
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setLoginProfile('raf')}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    loginProfile === 'raf'
-                      ? 'border-red-600 bg-red-50/70 ring-1 ring-red-600'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <img src="/img/team/2.jpeg" alt="Fatoumata BALDÉ" className="w-10 h-10 rounded-xl object-cover object-top shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-slate-900 truncate">Fatoumata BALDÉ</div>
-                    <div className="text-[10px] font-bold text-red-600">RAF</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setLoginProfile('dg')}
-                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                    loginProfile === 'dg'
-                      ? 'border-red-600 bg-red-50/70 ring-1 ring-red-600'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <img src="/img/team/magatte-niang.jpg" alt="Mr. Magatte NIANG" className="w-10 h-10 rounded-xl object-cover object-top shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-xs font-black text-slate-900 truncate">Mr. Magatte NIANG</div>
-                    <div className="text-[10px] font-bold text-red-600">Directeur général</div>
-                  </div>
-                </button>
+          {recoveryCodes ? (
+            <div className="p-7 space-y-4">
+              <div className="text-sm font-extrabold text-emerald-700">
+                Double authentification 2FA activée — Sauvegardez vos 8 codes de secours
               </div>
+              <div className="grid grid-cols-2 gap-2 font-mono text-xs font-bold bg-slate-50 border border-slate-200 rounded-xl p-3">
+                {recoveryCodes.codes.map((c) => (
+                  <div key={c} className="text-center py-1 bg-white border border-slate-200 rounded">{c}</div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthUser(recoveryCodes.user);
+                  sessionStorage.setItem('serma_raf_session', JSON.stringify(recoveryCodes.user));
+                  setRecoveryCodes(null);
+                }}
+                className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm"
+              >
+                J’ai sauvegardé mes codes, accéder au logiciel RAF
+              </button>
             </div>
+          ) : (
+          <form onSubmit={handleLogin} className="p-7 space-y-5">
+            {!pending2faToken ? (
+              <>
+                <div className="space-y-2">
+                  <label className="text-xs font-bold tracking-wider text-slate-500 block">
+                    Profil d’accès
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setLoginProfile('raf')}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                        loginProfile === 'raf'
+                          ? 'border-red-600 bg-red-50/70 ring-1 ring-red-600'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <img src="/img/team/2.jpeg" alt="Fatoumata BALDÉ" className="w-10 h-10 rounded-xl object-cover object-top shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 truncate">Fatoumata BALDÉ</div>
+                        <div className="text-[10px] font-bold text-red-600">RAF</div>
+                      </div>
+                    </button>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold tracking-wider text-slate-500 block">
-                Code d’accès sécurisé
-              </label>
-              <input
-                type="password"
-                value={loginCode}
-                onChange={(e) => setLoginCode(e.target.value)}
-                placeholder="SERMA2026"
-                className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-red-600"
-              />
-              {loginError && <p className="text-xs text-red-600 font-semibold">{loginError}</p>}
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => setLoginProfile('dg')}
+                      className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                        loginProfile === 'dg'
+                          ? 'border-red-600 bg-red-50/70 ring-1 ring-red-600'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <img src="/img/team/magatte-niang.jpg" alt="Mr. Magatte NIANG" className="w-10 h-10 rounded-xl object-cover object-top shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 truncate">Mr. Magatte NIANG</div>
+                        <div className="text-[10px] font-bold text-red-600">Directeur général</div>
+                      </div>
+                    </button>
+                  </div>
+                </div>
 
-            <button
-              type="submit"
-              className="btn-shimmer w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-all cursor-pointer"
-            >
-              Ouvrir l’espace de gestion RAF
-            </button>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold tracking-wider text-slate-500 block">
+                    Mot de passe sécurisé
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={loginCode}
+                    onChange={(e) => setLoginCode(e.target.value)}
+                    placeholder="••••••••••••"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-red-600"
+                  />
+                  {loginError && <p className="text-xs text-red-600 font-semibold">{loginError}</p>}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="btn-shimmer w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-all cursor-pointer"
+                >
+                  {loginLoading ? 'Vérification...' : 'Continuer vers la double authentification (2FA)'}
+                </button>
+              </>
+            ) : (
+              <>
+                {setup2faRequired && (
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center space-y-2">
+                    <div className="text-xs font-bold text-slate-900">
+                      Première connexion : scannez ce QR code avec Google / Microsoft Authenticator
+                    </div>
+                    {qr2faDataUrl && <img src={qr2faDataUrl} alt="QR Code 2FA SERMA BTP" className="mx-auto w-40 h-40 bg-white p-1 rounded-lg border" />}
+                    {manual2faSecret && (
+                      <div className="text-[11px] text-slate-600">
+                        Clé manuelle : <code className="font-mono font-bold text-slate-900">{manual2faSecret}</code>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold tracking-wider text-slate-500 block">
+                    Code 2FA (6 chiffres Authenticator ou code de secours)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    placeholder="123456"
+                    className="w-full px-4 py-3 rounded-xl border border-slate-300 text-center font-mono text-lg font-extrabold tracking-[0.25em] focus:outline-none focus:ring-2 focus:ring-red-600"
+                  />
+                  {loginError && <p className="text-xs text-red-600 font-semibold">{loginError}</p>}
+                </div>
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="btn-shimmer w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-sm transition-all cursor-pointer"
+                >
+                  {loginLoading ? 'Validation 2FA...' : 'Valider le code 2FA et ouvrir RAF'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setPending2faToken(''); setTotpCode(''); setLoginError(''); }}
+                  className="w-full text-xs text-slate-500 hover:text-slate-800 font-semibold"
+                >
+                  Retour au mot de passe
+                </button>
+              </>
+            )}
           </form>
+          )}
         </div>
       </div>
     );
