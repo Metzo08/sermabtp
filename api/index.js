@@ -15,6 +15,15 @@ async function ensureDbReady() {
 }
 
 export default async function handler(req, res) {
+  // Reconstruire l'URL originale (/api/...) depuis le rewrite Vercel (?__path=...)
+  const parsed = new URL(req.url || '/', 'http://localhost');
+  const rewrittenPath = parsed.searchParams.get('__path');
+  if (rewrittenPath !== null) {
+    parsed.searchParams.delete('__path');
+    const qs = parsed.searchParams.toString();
+    req.url = `/api/${rewrittenPath.replace(/^\/+/, '')}${qs ? `?${qs}` : ''}`;
+  }
+
   await ensureDbReady();
   return new Promise((resolve) => {
     res.on('finish', resolve);
