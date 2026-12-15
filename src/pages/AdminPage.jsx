@@ -457,6 +457,14 @@ export default function AdminPage() {
           setLoginError(data.error || 'Mot de passe incorrect.');
           return;
         }
+        if (!data.requires2fa && data.user) {
+          setAuthUser(data.user);
+          sessionStorage.setItem('serma_raf_session', JSON.stringify(data.user));
+          setPending2faToken('');
+          setTotpCode('');
+          setLoginCode('');
+          return;
+        }
         setPending2faToken(data.pendingToken);
         setSetup2faRequired(Boolean(data.setupRequired));
         if (data.setupRequired && data.otpauthUrl) {
@@ -1073,7 +1081,7 @@ export default function AdminPage() {
                   disabled={loginLoading}
                   className="btn-shimmer w-full py-3.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-bold text-sm shadow-lg shadow-red-600/25 transition-all cursor-pointer"
                 >
-                  {loginLoading ? 'Vérification...' : 'Continuer vers la double authentification (2FA)'}
+                  {loginLoading ? 'Vérification...' : "Se connecter à l'espace Admin"}
                 </button>
               </>
             ) : (

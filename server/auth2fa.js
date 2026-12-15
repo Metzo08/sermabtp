@@ -7,8 +7,9 @@ const PENDING_2FA_TTL_SECONDS = 10 * 60;
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 const loginAttempts = new Map();
-const MAX_ATTEMPTS = 8;
+const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
+const REQUIRE_2FA = process.env.SERMA_REQUIRE_2FA === 'true';
 
 const PROFILES = {
   raf: {
@@ -242,12 +243,14 @@ async function ensureSermaProfile(profileKey) {
 }
 
 export async function handleSermaAdminAuthApi(req, res, pathname, method, sendJson, readJsonBody) {
+  res.setHeader('Cache-Control', 'no-store');
+
   if (pathname === '/api/admin/auth/me' && method === 'GET') {
     const admin = getAuthenticatedSermaAdmin(req);
     if (!admin) return sendJson(res, 200, { authenticated: false, user: null });
     return sendJson(res, 200, {
       authenticated: true,
-      user: { name: admin.name, role: admin.role, photo: admin.photo, twoFactorEnabled: true },
+      user: { name: admin.name, role: admin.role, photo: admin.photo, twoFactorEnabled: REQUIRE_2FA },
     });
   }
 
@@ -256,18 +259,70 @@ export async function handleSermaAdminAuthApi(req, res, pathname, method, sendJs
     return sendJson(res, 200, { ok: true });
   }
 
+  if (pathname === '/api/admin/auth/change-password' && method === 'POST') {
+    const admin = getAuthenticatedSermaAdmin(req);
+    if (!admin) return sendJson(res, 401, { ok: false, error: 'Authentification requise.' });
+    try {
+      const body = await readJsonBody(req);
+      const currentPassword = String(body.currentPassword || '');
+      const newPassword = String(body.newPassword || '');
+      const strong = newPassword.length >= 10 && /[A-Z]/.test(newPassword) && /[a-z]/.test(newPassword) && /\d/.test(newPassword) && /[^A-Za-z0-9]/.test(newPassword);
+      if (!strong) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'Le nouveau mot de passe doit contenir au moins 10 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.',
+        });
+      }
+      const userRes = await dbQuery(`SELECT * FROM serma_admin_users WHERE id = $1 LIMIT 1`, [admin.sub]);
+      const user = userRes.rows[0];
+      if (!user || !verifyPassword(currentPassword, user.password_hash)) {
+        return sendJson(res, 401, { ok: false, error: 'Mot de passe actuel incorrect.' });
+      }
+      await dbQuery(
+        `UPDATE serma_admin_users SET password_hash = $2, updated_at = NOW() WHERE id = $1`,
+        [user.id, hashPassword(newPassword)]
+      );
+      return sendJson(res, 200, { ok: true, message: 'Mot de passe mis à jour avec succès.' });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+
   if (pathname === '/api/admin/auth/login' && method === 'POST') {
     const ip = getClientIp(req);
-    if (isRateLimited(ip)) return sendJson(res, 429, { ok: false, error: 'Trop de tentatives. Patientez 15 minutes.' });
     try {
       const body = await readJsonBody(req);
       const profileKey = body.profile === 'dg' ? 'dg' : 'raf';
+      const rateKey = `${ip}|${profileKey}`;
+      if (isRateLimited(rateKey)) {
+        return sendJson(res, 429, { ok: false, error: 'Trop de tentatives échouées (5 max). Patientez 15 minutes.' });
+      }
       const password = String(body.password || '');
       const user = await ensureSermaProfile(profileKey);
       if (!user || !verifyPassword(password, user.password_hash)) {
-        recordFailure(ip);
+        recordFailure(rateKey);
+        await new Promise((r) => setTimeout(r, 400));
         return sendJson(res, 401, { ok: false, error: 'Mot de passe incorrect.' });
       }
+      loginAttempts.delete(rateKey);
+
+      if (!REQUIRE_2FA) {
+        await dbQuery(
+          `UPDATE serma_admin_users SET last_login_at = NOW(), updated_at = NOW() WHERE id = $1`,
+          [user.id]
+        ).catch(() => {});
+        const sessionToken = signToken(
+          { sub: user.id, name: user.display_name, role: user.role, photo: user.photo, stage: 'authenticated' },
+          SESSION_TTL_SECONDS
+        );
+        setSessionCookie(res, sessionToken);
+        return sendJson(res, 200, {
+          ok: true,
+          requires2fa: false,
+          user: { name: user.display_name, role: user.role, photo: user.photo, twoFactorEnabled: false },
+        });
+      }
+
       const pendingToken = signToken(
         { sub: user.id, name: user.display_name, role: user.role, photo: user.photo, stage: '2fa_pending' },
         PENDING_2FA_TTL_SECONDS
