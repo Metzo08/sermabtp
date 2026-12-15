@@ -1,5 +1,23 @@
 import { dbQuery, checkDbHealth } from './db/pool.js';
-import { handleSermaAdminAuthApi } from './auth2fa.js';
+import { handleSermaAdminAuthApi, getAuthenticatedSermaAdmin } from './auth2fa.js';
+
+const PUBLIC_FORM_WINDOW_MS = 15 * 60 * 1000;
+const PUBLIC_FORM_MAX = 10;
+const publicFormHits = new Map();
+
+function checkPublicFormRateLimit(req) {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const ip = fwd ? String(fwd).split(',')[0].trim() : req.headers?.['x-real-ip'] || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const entry = publicFormHits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    publicFormHits.set(ip, { count: 1, resetAt: now + PUBLIC_FORM_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= PUBLIC_FORM_MAX) return false;
+  entry.count += 1;
+  return true;
+}
 import {
   companyInfo,
   historyMilestones,
@@ -88,6 +106,22 @@ export function sermaApiMiddleware(req, res, next) {
       if (!res.writableEnded) sendJson(res, 500, { ok: false, error: err.message });
     });
     return;
+  }
+
+  // Protection stricte des routes sensibles Admin RAF & PII clients
+  const isProtectedSermaAdminRoute =
+    pathname === '/api/raf-workspace' ||
+    (pathname === '/api/contact' && method === 'GET') ||
+    (pathname === '/api/appointments' && method === 'GET');
+
+  if (isProtectedSermaAdminRoute && !getAuthenticatedSermaAdmin(req)) {
+    return sendJson(res, 401, { ok: false, error: 'Authentification administrateur SERMA BTP requise.' });
+  }
+
+  if ((pathname === '/api/contact' || pathname === '/api/appointments' || pathname === '/api/recruitment') && method === 'POST') {
+    if (!checkPublicFormRateLimit(req)) {
+      return sendJson(res, 429, { ok: false, error: 'Trop de demandes envoyées. Veuillez patienter quelques minutes.' });
+    }
   }
 
   // 1. Santé plateforme & PostgreSQL 17

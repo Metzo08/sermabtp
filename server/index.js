@@ -31,7 +31,12 @@ const MIME = {
 function serveStatic(req, res) {
   const urlObj = new URL(req.url || '/', 'http://127.0.0.1');
   const safePath = path.normalize(decodeURIComponent(urlObj.pathname)).replace(/^(\.\.(\/|\\|$))+/, '');
-  let filePath = path.join(DIST_DIR, safePath === '/' ? 'index.html' : safePath);
+  let filePath = path.resolve(DIST_DIR, safePath === '/' ? 'index.html' : safePath.replace(/^[/\\]+/, ''));
+  if (!filePath.startsWith(DIST_DIR)) {
+    res.statusCode = 403;
+    res.end('Forbidden');
+    return;
+  }
 
   if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
     filePath = path.join(DIST_DIR, 'index.html');
