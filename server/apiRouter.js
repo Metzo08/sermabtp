@@ -136,7 +136,10 @@ export function sermaApiMiddleware(req, res, next) {
           timestamp: new Date().toISOString(),
         })
       )
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur serveur :', err?.message || err);
+        return sendJson(res, 500, { ok: false, error: 'Erreur interne du serveur.' });
+      });
     return;
   }
 
@@ -192,7 +195,10 @@ export function sermaApiMiddleware(req, res, next) {
           updatedAt: r.rows[0].updated_at,
         });
       })
-      .catch((err) => sendJson(res, 503, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur DB :', err?.message || err);
+        return sendJson(res, 503, { ok: false, error: 'Service temporairement indisponible.' });
+      });
     return;
   }
 
@@ -208,7 +214,10 @@ export function sermaApiMiddleware(req, res, next) {
         );
         return sendJson(res, 200, { ok: true, updatedAt: r.rows[0]?.updated_at });
       })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur serveur :', err?.message || err);
+        return sendJson(res, 500, { ok: false, error: 'Erreur interne du serveur.' });
+      });
     return;
   }
 
@@ -216,7 +225,10 @@ export function sermaApiMiddleware(req, res, next) {
   if (pathname === '/api/contact' && method === 'GET') {
     dbQuery(`SELECT * FROM serma_contacts WHERE entity_slug = 'serma-btp' ORDER BY created_at DESC LIMIT 100`)
       .then((r) => sendJson(res, 200, { ok: true, contacts: r.rows }))
-      .catch((err) => sendJson(res, 503, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur DB :', err?.message || err);
+        return sendJson(res, 503, { ok: false, error: 'Service temporairement indisponible.' });
+      });
     return;
   }
 
@@ -237,7 +249,10 @@ export function sermaApiMiddleware(req, res, next) {
         );
         return sendJson(res, 201, { ok: true, success: true, id: r.rows[0]?.id });
       })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur serveur :', err?.message || err);
+        return sendJson(res, 500, { ok: false, error: 'Erreur interne du serveur.' });
+      });
     return;
   }
 
@@ -245,7 +260,10 @@ export function sermaApiMiddleware(req, res, next) {
   if (pathname === '/api/appointments' && method === 'GET') {
     dbQuery(`SELECT * FROM serma_appointments WHERE entity_slug = 'serma-btp' ORDER BY created_at DESC LIMIT 100`)
       .then((r) => sendJson(res, 200, { ok: true, appointments: r.rows }))
-      .catch((err) => sendJson(res, 503, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur DB :', err?.message || err);
+        return sendJson(res, 503, { ok: false, error: 'Service temporairement indisponible.' });
+      });
     return;
   }
 
@@ -268,7 +286,10 @@ export function sermaApiMiddleware(req, res, next) {
         );
         return sendJson(res, 201, { ok: true, success: true, id: r.rows[0]?.id });
       })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur serveur :', err?.message || err);
+        return sendJson(res, 500, { ok: false, error: 'Erreur interne du serveur.' });
+      });
     return;
   }
 
@@ -290,7 +311,10 @@ export function sermaApiMiddleware(req, res, next) {
         );
         return sendJson(res, 201, { ok: true, success: true, id: r.rows[0]?.id });
       })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur serveur :', err?.message || err);
+        return sendJson(res, 500, { ok: false, error: 'Erreur interne du serveur.' });
+      });
     return;
   }
 
@@ -302,7 +326,10 @@ export function sermaApiMiddleware(req, res, next) {
         const reply = `Merci pour votre demande${question ? ` concernant « ${question.slice(0, 120)} »` : ''}. L'équipe d'ingénieurs de SERMA BTP (études 3D/BIM, béton armé IGH, charpente métallique, ouvrages d'art et maîtrise d'œuvre) est joignable au +221 78 832 12 79 ou via serma@sermabtp.com pour chiffrer votre projet.`;
         return sendJson(res, 200, { ok: true, reply });
       })
-      .catch((err) => sendJson(res, 500, { ok: false, error: err.message }));
+      .catch((err) => {
+        console.error('[SERMA API] Erreur serveur :', err?.message || err);
+        return sendJson(res, 500, { ok: false, error: 'Erreur interne du serveur.' });
+      });
     return;
   }
 

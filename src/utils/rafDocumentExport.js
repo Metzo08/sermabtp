@@ -155,7 +155,13 @@ export function buildInvoiceQrHtml(inv, settings, totals) {
 /** Génère le cachet + signature officiel SERMA BTP (image réelle par défaut) */
 export function buildSermaElectronicStampSvg(settings, docRef = '') {
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  const stampSrc = settings?.stampImageUrl || `${origin}/img/serma-cachet-signature.png`;
+  const fallback = `${origin}/img/serma-cachet-signature.png`;
+  const rawSrc = String(settings?.stampImageUrl || '').trim();
+  const isSafeImg =
+    rawSrc &&
+    (/^(https?:\/\/|\/)/i.test(rawSrc) ||
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(rawSrc));
+  const stampSrc = isSafeImg ? rawSrc : fallback;
   return `<img src="${esc(stampSrc)}" alt="Cachet et signature SERMA BTP ${esc(docRef)}" style="max-height:118px;max-width:190px;object-fit:contain;display:block;margin-left:auto;" />`;
 }
 

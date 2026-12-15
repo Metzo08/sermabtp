@@ -53,16 +53,11 @@ export async function dbQuery(text, params = []) {
 
 export async function checkDbHealth() {
   try {
-    const res = await dbQuery(
-      `SELECT current_database() AS db, version() AS pg_version,
-              (SELECT COUNT(*)::int FROM serma_entities) AS entities_count,
-              (SELECT COUNT(*)::int FROM serma_projects) AS projects_count,
-              (SELECT COUNT(*)::int FROM serma_contacts) AS contacts_count,
-              (SELECT COUNT(*)::int FROM serma_appointments) AS appointments_count`
-    );
-    return { ok: true, ...res.rows[0] };
+    await dbQuery(`SELECT 1 AS alive`);
+    return { ok: true };
   } catch (err) {
-    return { ok: false, error: err.message };
+    console.error('[SERMA DB Health] Erreur :', err?.message || err);
+    return { ok: false };
   }
 }
 
