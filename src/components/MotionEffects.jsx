@@ -9,7 +9,7 @@ export function Reveal({
   className = '',
   delay = 0,
   direction = 'up',
-  threshold = 0.12,
+  threshold = 0.01,
 }) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(false);
@@ -28,7 +28,7 @@ export function Reveal({
           observer.unobserve(el);
         }
       },
-      { threshold, rootMargin: '0px 0px -40px 0px' }
+      { threshold, rootMargin: '120px 0px 120px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();

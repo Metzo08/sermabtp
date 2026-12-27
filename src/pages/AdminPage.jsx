@@ -29,6 +29,9 @@ import {
   Check,
   Mail,
   MessageCircle,
+  Calculator,
+  ArrowRightCircle,
+  FileCheck2,
 } from 'lucide-react';
 import {
   MONTHS_2026,
@@ -103,6 +106,34 @@ function loadSavedState() {
 
 const formatFCFA = (val) =>
   `${new Intl.NumberFormat('fr-FR').format(Math.round(Number(val) || 0))} FCFA`;
+
+function evaluateCellFormula(rawInput) {
+  const s = String(rawInput ?? '').trim();
+  if (!s) return { value: 0, display: '0', isFormula: false };
+  if (!s.startsWith('=')) {
+    const num = Number(s.replace(/\s+/g, '').replace(',', '.'));
+    if (!Number.isNaN(num)) return { value: num, display: num.toLocaleString('fr-FR'), isFormula: false };
+    return { value: 0, display: s, isFormula: false };
+  }
+  try {
+    let expr = s.slice(1).trim().replace(/,/g, '.');
+    expr = expr.replace(/(?:SOMME|SUM)\(([^)]+)\)/gi, (_, args) => {
+      const nums = args.split(/[;+]/).map((n) => Number(n.trim()) || 0);
+      return String(nums.reduce((a, b) => a + b, 0));
+    });
+    expr = expr.replace(/(?:MOYENNE|AVG|AVERAGE)\(([^)]+)\)/gi, (_, args) => {
+      const nums = args.split(/[;]/).map((n) => Number(n.trim())).filter((n) => !Number.isNaN(n));
+      return nums.length ? String(nums.reduce((a, b) => a + b, 0) / nums.length) : '0';
+    });
+    if (!/^[0-9+\-*/().\s]+$/.test(expr)) return { value: 0, display: 'Err', isFormula: true, error: true };
+    const val = Function(`"use strict"; return (${expr});`)();
+    if (typeof val !== 'number' || !Number.isFinite(val)) return { value: 0, display: 'Err', isFormula: true, error: true };
+    const rounded = Math.round(val * 100) / 100;
+    return { value: rounded, display: rounded.toLocaleString('fr-FR'), isFormula: true };
+  } catch {
+    return { value: 0, display: 'Err', isFormula: true, error: true };
+  }
+}
 
 function calcInvoiceTotals(inv) {
   const totalHT = (inv.lines || []).reduce(
@@ -565,6 +596,83 @@ export default function AdminPage() {
     .filter((i) => i.docType === 'Facture' && i.status !== 'Payée')
     .reduce((s, i) => s + calcInvoiceTotals(i).netToPay, 0);
   const totalCautions = cautions.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+  const devisList = invoices.filter((i) => i.docType === 'Devis');
+  const totalDevisNonComptaTTC = devisList.reduce((s, i) => s + calcInvoiceTotals(i).totalTTC, 0);
+  const totalChargesCaisse = caisseEntries.reduce((s, e) => s + (Number(e.decaissement) || 0), 0);
+  const estimatedGrossMargin = totalCAHT - totalChargesCaisse;
+
+  // Suivi journalier avec calculs dans les cellules (SERMA BTP)
+  const [dailyRows, setDailyRows] = useState(() => {
+    try {
+      const raw = localStorage.getItem('serma_btp_daily_calc_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch { /* ignore */ }
+    return [
+      { id: 'sd-1', date: new Date().toISOString().slice(0, 10), chantier: 'Atelier charpente Rufisque', label: 'Acier IPE / HEA (tonnes)', qtyExpr: '=2.5+1.5', unitCostExpr: '=850000', note: 'Charpente hangar' },
+      { id: 'sd-2', date: new Date().toISOString().slice(0, 10), chantier: 'Bureau d’études Dakar', label: 'Heures ingénierie structure & BIM', qtyExpr: '=8*3', unitCostExpr: '=25000', note: 'Notes de calcul Eurocodes' },
+    ];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('serma_btp_daily_calc_v1', JSON.stringify(dailyRows));
+    } catch { /* ignore */ }
+  }, [dailyRows]);
+
+  const convertDevisToInvoice = (devis) => {
+    const year = new Date().getFullYear();
+    const facCount = invoices.filter((i) => i.docType === 'Facture').length + 1;
+    const nextId = `FAC-${year}-${String(facCount).padStart(4, '0')}`;
+    const newInvoice = {
+      ...devis,
+      id: nextId,
+      docType: 'Facture',
+      date: new Date().toISOString().slice(0, 10),
+      status: 'En attente',
+      convertedFromDevis: devis.id,
+    };
+    setInvoices((prev) => [
+      newInvoice,
+      ...prev.map((x) => (x.id === devis.id ? { ...x, status: 'Validé → Facturé' } : x)),
+    ]);
+    notify(`Devis ${devis.id} validé et converti en Facture comptabilisée ${nextId}.`);
+  };
+
+  const printDeliveryNote = (inv) => {
+    const bsNum = String(inv.id || 'FAC').replace(/^(FAC|F)/i, 'BS');
+    const dateStr = new Date().toLocaleDateString('fr-FR');
+    const rowsHtml = (inv.lines || [])
+      .map(
+        (l, idx) =>
+          `<tr><td style="padding:8px;border:1px solid #cbd5e1;text-align:center">${idx + 1}</td><td style="padding:8px;border:1px solid #cbd5e1">${l.description || ''}</td><td style="padding:8px;border:1px solid #cbd5e1;text-align:center;font-weight:700">${Number(l.qty) || 0}</td><td style="padding:8px;border:1px solid #cbd5e1">Conforme</td></tr>`
+      )
+      .join('');
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) return;
+    win.document.write(`<!doctype html><html lang="fr"><head><meta charset="utf-8"/><title>Bon de sortie ${bsNum}</title></head><body style="font-family:Segoe UI,Arial,sans-serif;color:#0f172a;padding:32px;max-width:820px;margin:0 auto">
+      <div style="display:flex;justify-content:space-between;border-bottom:3px solid #dc2626;padding-bottom:14px;margin-bottom:20px">
+        <div><h1 style="margin:0;font-size:20px;color:#0f172a">${settings.companyName} ${settings.legalForm}</h1><p style="margin:4px 0 0;font-size:12px;color:#475569">RCCM ${settings.rccm} · NINEA ${settings.ninea}<br/>${settings.phones} · ${settings.email}</p></div>
+        <div style="text-align:right"><div style="font-size:18px;font-weight:800;color:#dc2626">BON DE SORTIE / LIVRAISON</div><div style="font-size:13px;font-weight:700;margin-top:4px">N° ${bsNum}</div><div style="font-size:12px;color:#475569">Réf. facture : ${inv.id} · Date : ${dateStr}</div></div>
+      </div>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 16px;margin-bottom:18px;font-size:13px">
+        <strong>Client :</strong> ${inv.clientName || ''} &nbsp;|&nbsp; <strong>Projet / Chantier :</strong> ${inv.projectTitle || 'Prestation SERMA BTP'}
+      </div>
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:24px">
+        <thead><tr style="background:#0f172a;color:#fff"><th style="padding:9px;border:1px solid #0f172a">#</th><th style="padding:9px;border:1px solid #0f172a;text-align:left">Désignation des ouvrages / livrables</th><th style="padding:9px;border:1px solid #0f172a">Quantité</th><th style="padding:9px;border:1px solid #0f172a">Observations</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:28px;font-size:12px">
+        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;min-height:84px"><strong>Responsable Atelier / Études</strong><br/><span style="color:#64748b">Nom &amp; visa</span></div>
+        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;min-height:84px"><strong>Transport / Livreur</strong><br/><span style="color:#64748b">Immatriculation &amp; signature</span></div>
+        <div style="border:1px solid #cbd5e1;border-radius:8px;padding:12px;min-height:84px"><strong>Client / Réceptionnaire</strong><br/><span style="color:#64748b">Bon pour réception conforme</span></div>
+      </div>
+      <div style="margin-top:24px;text-align:right"><button onclick="window.print()" style="padding:10px 18px;background:#dc2626;color:#fff;border:none;border-radius:8px;font-weight:700;cursor:pointer">Imprimer le Bon de sortie</button></div>
+    </body></html>`);
+    win.document.close();
+  };
 
   // ==================== HANDLERS CRUD ====================
   // CAISSE
@@ -1142,6 +1250,7 @@ export default function AdminPage() {
     { id: 'dashboard', label: 'Tableau de bord & CA', icon: LayoutDashboard },
     { id: 'caisse', label: 'Caisse 2026', icon: Wallet },
     { id: 'factures', label: 'Factures & devis', icon: FileText },
+    { id: 'daily', label: 'Suivi journalier (calculs)', icon: Calculator },
     { id: 'offres', label: 'Offres BTP', icon: FileSignature },
     { id: 'cautions', label: 'Cautions & fiscalité', icon: ShieldCheck },
     { id: 'bases', label: 'Clients & prestations', icon: Users },
@@ -1259,6 +1368,38 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Bloc Pilotage P2M-like adapté SERMA BTP : Devis séparés, Marge & Actions rapides */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="bg-amber-50/70 rounded-2xl p-5 border border-amber-200">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">Devis en cours (non comptabilisés)</span>
+                <div className="text-xl font-black text-amber-900 mt-1.5 tabular-nums">{formatFCFA(totalDevisNonComptaTTC)}</div>
+                <span className="text-xs text-amber-700 font-semibold block mt-1">
+                  {devisList.length} devis · Comptabilisés uniquement après conversion en Facture
+                </span>
+              </div>
+              <div className="bg-emerald-50/70 rounded-2xl p-5 border border-emerald-200">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">Marge nette estimée (CA HT − Charges)</span>
+                <div className="text-xl font-black text-emerald-900 mt-1.5 tabular-nums">{formatFCFA(estimatedGrossMargin)}</div>
+                <span className="text-xs text-emerald-700 font-semibold block mt-1">
+                  Charges caisse : {formatFCFA(totalChargesCaisse)} · {clients.length} clients suivis
+                </span>
+              </div>
+              <div className="bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between gap-3">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">Raccourcis rapides SERMA BTP</span>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setActiveTab('factures')} className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer">
+                    + Devis / Facture
+                  </button>
+                  <button type="button" onClick={() => setActiveTab('daily')} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer">
+                    Suivi journalier (=)
+                  </button>
+                  <button type="button" onClick={() => setActiveTab('bases')} className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold cursor-pointer">
+                    Clients &amp; Prestations
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xs">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
                 <div>
@@ -1317,6 +1458,90 @@ export default function AdminPage() {
                   </tfoot>
                 </table>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= SUIVI JOURNALIER AVEC CALCULS DANS LES CELLULES ================= */}
+        {activeTab === 'daily' && (
+          <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-2xs space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-bold tracking-wider text-red-600 flex items-center gap-1.5">
+                  <Calculator className="w-4 h-4" /> Suivi journalier SERMA BTP · Tableur intégré
+                </span>
+                <h2 className="text-xl font-black text-slate-950 mt-0.5">
+                  Calculs automatiques dans les cellules
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Saisissez un nombre ou une formule dans chaque cellule : <code className="bg-slate-100 px-1 rounded">=2.5+1.5</code>, <code className="bg-slate-100 px-1 rounded">=8*3</code>, <code className="bg-slate-100 px-1 rounded">=SOMME(100;250)</code>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setDailyRows((prev) => [
+                    ...prev,
+                    { id: `sd-${Date.now()}`, date: new Date().toISOString().slice(0, 10), chantier: '', label: '', qtyExpr: '1', unitCostExpr: '0', note: '' },
+                  ])
+                }
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Ajouter une ligne
+              </button>
+            </div>
+
+            <div className="overflow-x-auto border border-slate-200 rounded-2xl">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 uppercase text-[11px] text-left">
+                    <th className="p-2.5">Date</th>
+                    <th className="p-2.5">Chantier / Projet</th>
+                    <th className="p-2.5">Désignation / Poste</th>
+                    <th className="p-2.5 text-right">Qté / Formule</th>
+                    <th className="p-2.5 text-right">P.U. / Formule (FCFA)</th>
+                    <th className="p-2.5 text-right">Total calculé</th>
+                    <th className="p-2.5">Note</th>
+                    <th className="p-2.5 w-10"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {dailyRows.map((row) => {
+                    const q = evaluateCellFormula(row.qtyExpr);
+                    const pu = evaluateCellFormula(row.unitCostExpr);
+                    const total = Math.round(q.value * pu.value);
+                    return (
+                      <tr key={row.id}>
+                        <td className="p-2"><input type="date" value={row.date} onChange={(e) => setDailyRows((p) => p.map((r) => (r.id === row.id ? { ...r, date: e.target.value } : r)))} className="px-2 py-1 border border-slate-200 rounded" /></td>
+                        <td className="p-2"><input type="text" value={row.chantier} onChange={(e) => setDailyRows((p) => p.map((r) => (r.id === row.id ? { ...r, chantier: e.target.value } : r)))} className="w-40 px-2 py-1 border border-slate-200 rounded" /></td>
+                        <td className="p-2"><input type="text" value={row.label} onChange={(e) => setDailyRows((p) => p.map((r) => (r.id === row.id ? { ...r, label: e.target.value } : r)))} placeholder="Acier, études BIM, pose..." className="w-52 px-2 py-1 border border-slate-200 rounded" /></td>
+                        <td className="p-2 text-right">
+                          <input type="text" value={row.qtyExpr} onChange={(e) => setDailyRows((p) => p.map((r) => (r.id === row.id ? { ...r, qtyExpr: e.target.value } : r)))} className="w-24 px-2 py-1 border border-slate-200 rounded text-right font-mono" />
+                          {q.isFormula && <div className="text-[10px] font-bold text-emerald-700">= {q.display}</div>}
+                        </td>
+                        <td className="p-2 text-right">
+                          <input type="text" value={row.unitCostExpr} onChange={(e) => setDailyRows((p) => p.map((r) => (r.id === row.id ? { ...r, unitCostExpr: e.target.value } : r)))} className="w-28 px-2 py-1 border border-slate-200 rounded text-right font-mono" />
+                          {pu.isFormula && <div className="text-[10px] font-bold text-emerald-700">= {pu.display}</div>}
+                        </td>
+                        <td className="p-2 text-right font-mono font-black text-slate-950 whitespace-nowrap">{formatFCFA(total)}</td>
+                        <td className="p-2"><input type="text" value={row.note} onChange={(e) => setDailyRows((p) => p.map((r) => (r.id === row.id ? { ...r, note: e.target.value } : r)))} className="w-36 px-2 py-1 border border-slate-200 rounded" /></td>
+                        <td className="p-2 text-center">
+                          <button type="button" onClick={() => setDailyRows((p) => p.filter((r) => r.id !== row.id))} className="text-rose-500 hover:text-rose-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr className="bg-slate-50 border-t-2 border-slate-900 font-black">
+                    <td colSpan={5} className="p-3 text-right">TOTAL SUIVI JOURNALIER</td>
+                    <td className="p-3 text-right font-mono text-red-600">
+                      {formatFCFA(dailyRows.reduce((s, r) => s + Math.round(evaluateCellFormula(r.qtyExpr).value * evaluateCellFormula(r.unitCostExpr).value), 0))}
+                    </td>
+                    <td colSpan={2}></td>
+                  </tr>
+                </tfoot>
+              </table>
             </div>
           </div>
         )}
@@ -1808,6 +2033,26 @@ export default function AdminPage() {
                             <option value="En attente">En attente</option>
                             <option value="Envoyé">Envoyé</option>
                           </select>
+                          {inv.docType === 'Devis' && (
+                            <button
+                              type="button"
+                              onClick={() => convertDevisToInvoice(inv)}
+                              className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              title="Valider ce devis et le convertir en Facture comptabilisée"
+                            >
+                              <ArrowRightCircle className="w-3 h-3" /> Facturer
+                            </button>
+                          )}
+                          {inv.docType === 'Facture' && (
+                            <button
+                              type="button"
+                              onClick={() => printDeliveryNote(inv)}
+                              className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              title="Imprimer le Bon de sortie / livraison client"
+                            >
+                              <FileCheck2 className="w-3 h-3" /> Bon de sortie
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => startEditInvoice(inv)}

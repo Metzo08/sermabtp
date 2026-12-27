@@ -1,18 +1,30 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { SermaDataProvider } from './context/SermaDataContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import HomePage from './pages/HomePage';
-import AboutPage from './pages/AboutPage';
-import ServicesPage from './pages/ServicesPage';
-import PortfolioPage from './pages/PortfolioPage';
-import TeamPage from './pages/TeamPage';
-import EstimatorPage from './pages/EstimatorPage';
-import ContactPage from './pages/ContactPage';
-import AdminPage from './pages/AdminPage';
-import AIAssistantModal from './components/AIAssistantModal';
 import DottedGlobeIcon from './components/DottedGlobeIcon';
+
+const AboutPage = lazy(() => import('./pages/AboutPage'));
+const ServicesPage = lazy(() => import('./pages/ServicesPage'));
+const PortfolioPage = lazy(() => import('./pages/PortfolioPage'));
+const TeamPage = lazy(() => import('./pages/TeamPage'));
+const EstimatorPage = lazy(() => import('./pages/EstimatorPage'));
+const ContactPage = lazy(() => import('./pages/ContactPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const AIAssistantModal = lazy(() => import('./components/AIAssistantModal'));
+
+function PageLoader() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center bg-white">
+      <div className="flex flex-col items-center gap-3">
+        <div className="w-9 h-9 rounded-full border-3 border-slate-200 border-t-red-600 animate-spin" />
+        <span className="text-xs font-semibold text-slate-500">Chargement SERMA BTP…</span>
+      </div>
+    </div>
+  );
+}
 
 function MainContent() {
   const { currentPath, navigate } = useRouter();
@@ -57,17 +69,23 @@ function MainContent() {
       <Navbar />
 
       <main className="flex-1">
-        <div key={currentPath} className="animate-page-enter">
-          {renderCurrentPage()}
-        </div>
+        <Suspense fallback={<PageLoader />}>
+          <div key={currentPath} className="animate-page-enter">
+            {renderCurrentPage()}
+          </div>
+        </Suspense>
       </main>
 
       <Footer />
 
-      <AIAssistantModal
-        isOpen={isAIOpen}
-        onClose={() => setIsAIOpen(false)}
-      />
+      {isAIOpen && (
+        <Suspense fallback={null}>
+          <AIAssistantModal
+            isOpen={isAIOpen}
+            onClose={() => setIsAIOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {!isAIOpen && currentPath !== '/admin' && (
         <div className="print:hidden fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-40 group">
