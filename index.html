@@ -3,37 +3,67 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/img/LOGO.png" />
+    <link rel="apple-touch-icon" href="/img/LOGO.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SERMA BTP · Études BIM 3D, Béton Armé, Charpente Métallique &amp; Ouvrages d'Art au Sénégal</title>
+    <meta name="theme-color" content="#dc2626" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="geo.region" content="SN-DK" />
+    <meta name="geo.placename" content="Dakar, Sénégal" />
+    <meta name="geo.position" content="14.7456;-17.4314" />
+    <meta name="ICBM" content="14.7456, -17.4314" />
+
+    <title>SERMA BTP · Bureau d'Études Techniques, BIM 3D &amp; Charpente Métallique | Sénégal &amp; Afrique</title>
     <meta
       name="description"
-      content="SERMA BTP (RC : SN DKR-2012-B-2619) : bureau d'études techniques et ingénierie BTP à Dakar, Sénégal. Modélisation 3D/BIM, calculs Eurocodes, charpente métallique, ouvrages d'art, béton armé IGH et maîtrise d'œuvre."
+      content="SERMA BTP (RC : SN DKR-2012-B-2619) : bureau d'études techniques et ingénierie BTP à Dakar, Sénégal. Modélisation 3D/BIM, calculs Eurocodes &amp; BAEL, charpente métallique > 42 m, ouvrages d'art, béton armé IGH, pylônes télécoms, stations-service ICPE et maîtrise d'œuvre en Afrique et à l'international."
     />
     <meta
       name="keywords"
-      content="SERMA BTP, bureau d'études Dakar, ingénierie BTP Sénégal, modélisation BIM 3D Sénégal, charpente métallique Dakar, ouvrages d'art Sénégal, calcul structure Eurocodes BAEL, Magatte NIANG"
+      content="SERMA BTP, bureau d'études techniques Sénégal, ingénierie BTP Dakar, bureau études génie civil Afrique, modélisation BIM 3D Sénégal, charpente métallique Dakar, ouvrages d'art Afrique de l'Ouest, calcul structure Eurocodes BAEL, maîtrise d'œuvre MOE AMO Sénégal, Magatte NIANG"
     />
+
     <link rel="canonical" href="https://www.sermabtp.com/" />
+    <link rel="alternate" hreflang="fr-SN" href="https://www.sermabtp.com/" />
+    <link rel="alternate" hreflang="fr" href="https://www.sermabtp.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://www.sermabtp.com/" />
+
+    <!-- Préchargement LCP de l'image Hero pour fluidité instantanée -->
+    <link rel="preload" as="image" href="/img/hero-bim-hd.jpg" fetchpriority="high" />
+
+    <!-- Open Graph / LinkedIn / WhatsApp / Facebook -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="fr_SN" />
-    <meta property="og:site_name" content="SERMA BTP · Ingénierie &amp; BIM Sénégal" />
+    <meta property="og:site_name" content="SERMA BTP · Ingénierie &amp; BIM Sénégal &amp; Afrique" />
     <meta property="og:url" content="https://www.sermabtp.com/" />
-    <meta property="og:title" content="SERMA BTP · Bureau d'Études Techniques, BIM 3D &amp; Charpente Métallique Sénégal" />
+    <meta property="og:title" content="SERMA BTP · Bureau d'Études Techniques, BIM 3D &amp; Charpente Métallique | Sénégal &amp; Afrique" />
     <meta
       property="og:description"
-      content="Études techniques, modélisation 3D/BIM, simulations aux éléments finis, charpente métallique, ouvrages d'art et maîtrise d'œuvre à Dakar depuis 2012."
+      content="Études techniques BTP, modélisation 3D/BIM, simulations aux éléments finis, charpente métallique grande portée, ouvrages d'art et maîtrise d'œuvre au Sénégal, en Afrique de l'Ouest et à l'international depuis 2012."
     />
-    <meta property="og:image" content="https://www.sermabtp.com/img/LOGO.png" />
+    <meta property="og:image" content="https://www.sermabtp.com/img/hero-bim-hd.jpg" />
+    <meta property="og:image:alt" content="SERMA BTP — Ingénierie Génie Civil, Modélisation 3D BIM et Charpente Métallique à Dakar, Sénégal" />
+
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SERMA BTP · Bureau d'Études Techniques &amp; BIM 3D | Sénégal &amp; Afrique" />
+    <meta
+      name="twitter:description"
+      content="Ingénierie BTP, BIM 3D, calculs Eurocodes/BAEL, charpente métallique et maîtrise d'œuvre en Afrique depuis 2012."
+    />
+    <meta name="twitter:image" content="https://www.sermabtp.com/img/hero-bim-hd.jpg" />
+
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@type": "ProfessionalService",
-        "name": "SERMA BTP",
+        "name": "SERMA BTP SARL",
         "url": "https://www.sermabtp.com",
         "logo": "https://www.sermabtp.com/img/LOGO.png",
+        "image": "https://www.sermabtp.com/img/hero-bim-hd.jpg",
         "telephone": "+221788321279",
         "email": "serma@sermabtp.com",
+        "foundingDate": "2012",
         "founder": {
           "@type": "Person",
           "name": "Magatte NIANG"
@@ -44,9 +74,14 @@
           "addressLocality": "Dakar",
           "addressCountry": "SN"
         },
-        "areaServed": ["SN", "CI", "ML", "GN"]
+        "areaServed": ["SN", "CI", "ML", "GN", "MR", "BF", "BJ", "TG"],
+        "sameAs": [
+          "https://www.magatteniang-expert.sn",
+          "https://www.sbs-group.sn"
+        ]
       }
     </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -56,6 +91,13 @@
   </head>
   <body class="bg-white text-slate-800 font-sans antialiased selection:bg-red-600 selection:text-white">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:960px;margin:40px auto;padding:20px;font-family:sans-serif;">
+        <h1>SERMA BTP — Bureau d'Études Techniques, BIM 3D &amp; Charpente Métallique au Sénégal et en Afrique</h1>
+        <p>Depuis 2012 à Dakar (HLM Hann Mariste, Sénégal), SERMA BTP SARL accompagne les maîtres d'ouvrage publics, industriels et privés au Sénégal, en Côte d'Ivoire, au Mali, en Guinée et en Afrique de l'Ouest : modélisation 3D/BIM, notes de calcul Eurocodes et BAEL, charpente métallique grande portée (&gt; 42 m), bâtiments IGH, pylônes télécoms 15 à 75 m, stations-service ICPE, ouvrages hydrauliques et maîtrise d'œuvre (MOE/AMO).</p>
+        <p>Contact : +221 78 832 12 79 · serma@sermabtp.com · https://www.sermabtp.com</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

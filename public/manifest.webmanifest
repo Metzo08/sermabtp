@@ -1,0 +1,17 @@
+{
+  "name": "SERMA BTP · Bureau d'Études Techniques & Ingénierie BIM",
+  "short_name": "SERMA BTP",
+  "description": "Bureau d'études techniques BTP, modélisation 3D/BIM, béton armé IGH, charpente métallique et maîtrise d'œuvre au Sénégal, en Afrique et à l'international.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#dc2626",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/img/LOGO.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

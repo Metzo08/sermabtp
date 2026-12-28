@@ -1,38 +1,54 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://www.sermabtp.com/</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://www.sermabtp.com/img/hero-bim-hd.jpg</image:loc>
+      <image:title>SERMA BTP — Modélisation 3D BIM et Ingénierie BTP au Sénégal et en Afrique</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://www.sermabtp.com/a-propos</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.85</priority>
   </url>
   <url>
     <loc>https://www.sermabtp.com/services</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
     <loc>https://www.sermabtp.com/realisations</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
+    <image:image>
+      <image:loc>https://www.sermabtp.com/img/hero-realisations.jpg</image:loc>
+      <image:title>Réalisations SERMA BTP — Charpente métallique, Immeubles et Génie Civil</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://www.sermabtp.com/equipe</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.8</priority>
+    <priority>0.80</priority>
   </url>
   <url>
     <loc>https://www.sermabtp.com/devis</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <priority>0.90</priority>
   </url>
   <url>
     <loc>https://www.sermabtp.com/contact</loc>
+    <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.9</priority>
+    <priority>0.90</priority>
   </url>
 </urlset>

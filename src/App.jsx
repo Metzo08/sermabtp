@@ -3,6 +3,7 @@ import { RouterProvider, useRouter } from './context/RouterContext';
 import { SermaDataProvider } from './context/SermaDataContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import RouteSeo from './components/RouteSeo';
 import HomePage from './pages/HomePage';
 import DottedGlobeIcon from './components/DottedGlobeIcon';
 
@@ -66,6 +67,7 @@ function MainContent() {
 
   return (
     <div className="min-h-screen bg-white font-sans text-slate-800 flex flex-col justify-between selection:bg-red-600 selection:text-white">
+      <RouteSeo />
       <Navbar />
 
       <main className="flex-1">

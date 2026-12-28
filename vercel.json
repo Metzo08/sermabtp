@@ -29,6 +29,6 @@
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index?__path=$1" },
-    { "source": "/((?!api/|assets/|img/|images/|media/|videos/|robots\\.txt|sitemap\\.xml|favicon\\.ico|favicon-.*\\.png|apple-touch-icon\\.png).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|assets/|img/|images/|media/|videos/|robots\\.txt|sitemap\\.xml|manifest\\.webmanifest|favicon\\.ico|favicon-.*\\.png|apple-touch-icon\\.png).*)", "destination": "/index.html" }
   ]
 }
