@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://sermabtp.sn/sitemap.xml
+Sitemap: https://www.sermabtp.com/sitemap.xml
